@@ -358,10 +358,21 @@
   }
   .color-swatches {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 8px;
     margin-top: 8px;
+  }
+  .person-color-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex-wrap: wrap;
+  }
+  .person-color-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--navy2);
+    min-width: 48px;
   }
   .color-swatches .swatch-label {
     font-size: 0.75rem;
@@ -376,7 +387,7 @@
     transition: transform 0.1s, border-color 0.1s;
   }
   .color-swatch:hover { transform: scale(1.15); }
-  .color-swatch.selected { border-color: var(--navy); }
+  .color-swatch.selected { border-color: var(--navy); box-shadow: 0 0 0 2px #fff inset; }
   .color-swatch.auto {
     background: repeating-linear-gradient(45deg, #cbd5e1, #cbd5e1 4px, #fff 4px, #fff 8px);
   }
@@ -922,7 +933,7 @@
     </div>
     <div class="form-group">
       <label class="form-label">承辦人員</label>
-      <input class="form-input" id="fAssignee" placeholder="例：王小明、林小華">
+      <input class="form-input" id="fAssignee" placeholder="例：王小明、林小華" oninput="renderColorSwatches()">
       <div class="color-swatches" id="colorSwatches"></div>
     </div>
     <div class="form-group">
@@ -1121,15 +1132,13 @@
       .filter(Boolean);
   }
 
-  // Render one circular avatar per person, each containing their full name.
-  // customColor (if set) overrides the auto-generated color for ALL avatars
-  // in this cell.
-  function renderAvatars(assigneeStr, customColor) {
+  // Render one circular avatar per person using their personal color.
+  function renderAvatars(assigneeStr) {
     const names = splitAssignees(assigneeStr);
     if (!names.length) return '—';
     return `<div class="assignee-cell">` +
       names.map(name => {
-        const bg = customColor || avatarColor(name);
+        const bg = getPersonColor(name);
         return `<span class="avatar" style="background:${bg}" title="${esc(name)}">${esc(name)}</span>`;
       }).join('') +
       `</div>`;
@@ -1159,7 +1168,7 @@
       const dueStr = t.due ? formatDate(t.due) : '—';
       const isOverdue = t.due && new Date(t.due) < now && t.status !== 'done';
       const pct = Math.min(100, Math.max(0, t.progress||0));
-      const avatarsHtml = renderAvatars(t.assignee, t.assigneeColor);
+      const avatarsHtml = renderAvatars(t.assignee);
       const draggable = reorderable ? 'true' : 'false';
       const seqNo = String(tasks.findIndex(x=>x.id===t.id)+1).padStart(3,'0');
       return `
@@ -1226,7 +1235,7 @@
       const dueStr = t.due ? formatDate(t.due) : '—';
       const isOverdue = t.due && new Date(t.due) < now && t.status !== 'done';
       const pct = Math.min(100, Math.max(0, t.progress||0));
-      const avatarsHtml = renderAvatars(t.assignee, t.assigneeColor);
+      const avatarsHtml = renderAvatars(t.assignee);
       const seqNo = String(tasks.findIndex(x=>x.id===t.id)+1).padStart(3,'0');
       return `
       <div class="task-card" data-id="${t.id}" ${reorderable ? 'data-draggable="true"' : ''}>
@@ -1720,21 +1729,50 @@
   }
 
   // ── MODAL ──
-  let selectedAssigneeColor = null; // null = auto (hash-based per name)
+  // 每個人名的固定顏色，存在 localStorage，全部工作共用
+  let personColors = {};
+  try {
+    personColors = JSON.parse(localStorage.getItem('twowei_personColors') || '{}');
+  } catch(e) { personColors = {}; }
+
+  function savePersonColors() {
+    try { localStorage.setItem('twowei_personColors', JSON.stringify(personColors)); } catch(e) {}
+  }
+
+  function getPersonColor(name) {
+    if (personColors[name]) return personColors[name];
+    // fallback: hash-based
+    let h = 0;
+    for (let c of name) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
+    return avatarColors[h % avatarColors.length];
+  }
 
   function renderColorSwatches() {
     const el = document.getElementById('colorSwatches');
-    const autoSelected = selectedAssigneeColor === null;
-    el.innerHTML = `<span class="swatch-label">頭像顏色：</span>` +
-      `<div class="color-swatch auto${autoSelected ? ' selected' : ''}" title="自動配色" onclick="pickAssigneeColor(null)"></div>` +
-      avatarColors.map(c =>
-        `<div class="color-swatch${c===selectedAssigneeColor?' selected':''}" style="background:${c}" onclick="pickAssigneeColor('${c}')"></div>`
-      ).join('');
+    const names = splitAssignees(document.getElementById('fAssignee').value);
+    if (!names.length) { el.innerHTML = ''; return; }
+    el.innerHTML = names.map(name => {
+      const current = personColors[name] || null;
+      const swatches = `<div class="color-swatch auto${!current ? ' selected' : ''}" title="自動配色" onclick="pickPersonColor(${JSON.stringify(name)}, null)"></div>` +
+        avatarColors.map(c =>
+          `<div class="color-swatch${c===current?' selected':''}" style="background:${c}" onclick="pickPersonColor(${JSON.stringify(name)}, '${c}')"></div>`
+        ).join('');
+      return `<div class="person-color-row">
+        <span class="person-color-label">${esc(name)}</span>
+        ${swatches}
+      </div>`;
+    }).join('');
   }
 
-  function pickAssigneeColor(color) {
-    selectedAssigneeColor = color;
+  function pickPersonColor(name, color) {
+    if (color === null) {
+      delete personColors[name];
+    } else {
+      personColors[name] = color;
+    }
+    savePersonColors();
     renderColorSwatches();
+    renderTable();
   }
 
   function openModal() {
@@ -1752,7 +1790,6 @@
     document.getElementById('fProgressVal').textContent = '0%';
     document.getElementById('fAssignee').value = '';
     document.getElementById('fDrive').value = '';
-    selectedAssigneeColor = null;
     renderColorSwatches();
     document.getElementById('modalOverlay').classList.add('open');
   }
@@ -1774,7 +1811,6 @@
     document.getElementById('fProgressVal').textContent = (t.progress||0)+'%';
     document.getElementById('fAssignee').value = t.assignee||'';
     document.getElementById('fDrive').value = t.driveUrl||'';
-    selectedAssigneeColor = t.assigneeColor || null;
     renderColorSwatches();
     document.getElementById('modalOverlay').classList.add('open');
   }
@@ -1809,7 +1845,6 @@
       progress: parseInt(document.getElementById('fProgress').value)||0,
       assignee: document.getElementById('fAssignee').value.trim(),
       driveUrl: document.getElementById('fDrive').value.trim(),
-      assigneeColor: selectedAssigneeColor,
       updatedAt: Date.now(),
     };
     if (editId) {
@@ -2064,9 +2099,12 @@
 
     const sm = sm0;
     const pct = pct0;
-    const assignees = task.assignee ? task.assignee.split(/[,，]/).map(s=>s.trim()).filter(Boolean) : [];
+    const assignees = task.assignee ? task.assignee.split(/[、,，/\s]+/).map(s=>s.trim()).filter(Boolean) : [];
     const colorPalette = ['#E53E3E','#DD6B20','#D69E2E','#38A169','#00B5D8','#3182CE','#6B46C1','#D53F8C','#2D3748','#319795'];
+    let _svPersonColors = {};
+    try { _svPersonColors = JSON.parse(localStorage.getItem('twowei_personColors') || '{}'); } catch(e) {}
     function getAssigneeColor(name) {
+      if (_svPersonColors[name]) return _svPersonColors[name];
       let hash = 0; for (let i=0;i<name.length;i++) hash = name.charCodeAt(i)+((hash<<5)-hash);
       return colorPalette[Math.abs(hash)%colorPalette.length];
     }
