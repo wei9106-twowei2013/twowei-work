@@ -1753,19 +1753,25 @@
     if (!names.length) { el.innerHTML = ''; return; }
     el.innerHTML = names.map(name => {
       const current = personColors[name] || null;
-      const swatches = `<div class="color-swatch auto${!current ? ' selected' : ''}" title="自動配色" onclick="pickPersonColor(${JSON.stringify(name)}, null)"></div>` +
-        avatarColors.map(c =>
-          `<div class="color-swatch${c===current?' selected':''}" style="background:${c}" onclick="pickPersonColor(${JSON.stringify(name)}, '${c}')"></div>`
-        ).join('');
+      const autoSwatch = `<div class="color-swatch auto${!current ? ' selected' : ''}" title="自動配色" data-person="${esc(name)}" data-color=""></div>`;
+      const colorSwatches = avatarColors.map(c =>
+        `<div class="color-swatch${c===current?' selected':''}" style="background:${c}" data-person="${esc(name)}" data-color="${c}"></div>`
+      ).join('');
       return `<div class="person-color-row">
         <span class="person-color-label">${esc(name)}</span>
-        ${swatches}
+        ${autoSwatch}${colorSwatches}
       </div>`;
     }).join('');
   }
 
-  function pickPersonColor(name, color) {
-    if (color === null) {
+  // 用事件委派，避免 onclick 裡引號問題
+  document.getElementById('colorSwatches').addEventListener('click', function(e) {
+    const swatch = e.target.closest('.color-swatch');
+    if (!swatch) return;
+    const name = swatch.dataset.person;
+    const color = swatch.dataset.color || null; // '' = auto
+    if (!name) return;
+    if (!color) {
       delete personColors[name];
     } else {
       personColors[name] = color;
@@ -1773,7 +1779,7 @@
     savePersonColors();
     renderColorSwatches();
     renderTable();
-  }
+  });
 
   function openModal() {
     editId = null;
