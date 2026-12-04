@@ -1971,8 +1971,9 @@
     const shareText = [
       `📋 ${t.name}`,
       '─────────',
-      t.project ? `工作內容：${t.project}` : null,
-      t.client  ? `客戶：${t.client}` : null,
+      t.project  ? `工作內容：${t.project}` : null,
+      t.client   ? `客戶：${t.client}` : null,
+      t.assignee ? `承辦人員：${t.assignee}` : null,
       `狀態：${sm.label}（${pct}%）`,
       t.due ? `預定完成：${formatDate(t.due)}` : null,
       url,
