@@ -605,6 +605,35 @@
   .sub-item .mark { flex-shrink: 0; }
   .sub-count { font-size: 0.68rem; color: var(--muted); margin-left: 4px; }
 
+  /* ── 停滯提醒 ── */
+  .btn-stale {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border: 1.5px solid #F59E0B; background: #FFFBEB;
+    color: #92400E; border-radius: 8px; font-size: 0.78rem; font-weight: 600;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .btn-stale:hover { background: #FEF3C7; }
+  .btn-stale .stale-count {
+    background: #F59E0B; color: white; border-radius: 999px;
+    min-width: 18px; padding: 0 6px; font-size: 0.7rem; line-height: 18px; text-align: center;
+  }
+  .btn-stale.zero { border-color: var(--border); background: white; color: var(--navy3); }
+  .btn-stale.zero .stale-count { background: #CBD5E1; }
+  .stale-badge {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+    background: #FEF3C7; color: #92400E; font-size: 0.66rem; font-weight: 600; white-space: nowrap;
+  }
+  .stale-setting { display: flex; align-items: center; gap: 8px; font-size: 0.83rem; color: var(--navy3); margin-bottom: 1rem; }
+  .stale-setting input { width: 64px; text-align: center; }
+  .stale-group { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .stale-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .stale-group ul { margin: 0; padding-left: 1.1rem; font-size: 0.8rem; color: var(--navy3); line-height: 1.6; }
+  .btn-line-remind {
+    padding: 5px 12px; border: none; border-radius: 7px; background: #06C755; color: white;
+    font-size: 0.78rem; font-weight: 600; cursor: pointer;
+  }
+  .btn-line-remind:active { opacity: 0.8; }
+
   /* ── TOAST ── */
   .toast {
     position: fixed;
@@ -869,6 +898,7 @@
   <div class="toolbar">
     <div class="toolbar-title">工作清單</div>
     <div class="reorder-hint" id="reorderHint">💡 在「全部」檢視下，可拖曳 ⠿ 調整工作順序</div>
+    <button class="btn-stale zero" id="staleBtn" onclick="openStaleModal()" title="超過指定天數沒有進度的工作，可傳 LINE 提醒承辦人">停滯提醒 <span class="stale-count" id="staleCount">0</span></button>
     <div class="filter-group">
       <button class="filter-btn active" onclick="setFilter('inprog', this)">進行中</button>
       <button class="filter-btn" onclick="setFilter('pending', this)">待處理</button>
@@ -995,6 +1025,22 @@
     <div class="modal-footer">
       <button class="btn-cancel" onclick="closeModal()">取消</button>
       <button class="btn-save" onclick="saveTask()">儲存工作</button>
+    </div>
+  </div>
+</div>
+
+<!-- STALE REMINDER MODAL -->
+<div class="modal-overlay" id="staleOverlay">
+  <div class="modal" style="width:540px;">
+    <div class="modal-title">停滯提醒</div>
+    <div class="stale-setting">
+      進行中的工作超過
+      <input class="form-input" id="staleDaysInput" type="number" min="1" max="60" onchange="setStaleDays(this.value)">
+      個工作天沒有進度更新，視為停滯
+    </div>
+    <div id="staleBody"></div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeStaleModal()">關閉</button>
     </div>
   </div>
 </div>
@@ -1230,7 +1276,7 @@
           <div class="task-name-cell">
             <span class="seq-no">${seqNo}</span>
             <div>
-              <div class="task-name">${esc(t.name)}</div>
+              <div class="task-name">${esc(t.name)}${staleBadgeHtml(t)}</div>
               <div class="task-project">${esc(t.desc||'')}</div>
               ${renderSubsHtml(t)}
             </div>
@@ -1298,7 +1344,7 @@
             <div class="task-name-cell">
               <span class="seq-no">${seqNo}</span>
               <div>
-                <div class="card-name">${esc(t.name)}</div>
+                <div class="card-name">${esc(t.name)}${staleBadgeHtml(t)}</div>
                 ${t.desc ? `<div class="card-desc">${esc(t.desc)}</div>` : ''}
                 ${renderSubsHtml(t)}
               </div>
@@ -1481,6 +1527,7 @@
   }
 
   function updateStats() {
+    updateStaleBtn();
     document.getElementById('statTotal').textContent   = tasks.length;
     document.getElementById('statDone').textContent    = tasks.filter(t=>t.status==='done').length;
     document.getElementById('statInprog').textContent  = tasks.filter(t=>t.status==='inprog').length;
@@ -1784,6 +1831,132 @@
   }
 
   // ── MODAL ──
+  // ── 停滯提醒（超過指定工作天沒有進度 → 傳 LINE 提醒承辦人） ──
+  const STALE_KEY = 'twowei_staleDays';
+
+  function todayLocal() {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+  }
+
+  function getStaleDays() {
+    let n = 7;
+    try { n = parseInt(localStorage.getItem(STALE_KEY)) || 7; } catch(e) {}
+    return Math.min(60, Math.max(1, n));
+  }
+
+  function setStaleDays(v) {
+    const n = Math.min(60, Math.max(1, parseInt(v) || 7));
+    try { localStorage.setItem(STALE_KEY, String(n)); } catch(e) {}
+    document.getElementById('staleDaysInput').value = n;
+    renderTable();
+    renderStaleBody();
+  }
+
+  // 最後一次進度更新日：progressAt → updatedAt → startDate
+  function lastProgressDate(t) {
+    if (t.progressAt) return t.progressAt;
+    if (t.updatedAt) {
+      const d = new Date(t.updatedAt);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    return t.startDate || null;
+  }
+
+  // 距離上次進度更新已過幾個工作天（不含假日；當天更新 = 0）
+  function idleWorkdays(t) {
+    const last = lastProgressDate(t);
+    if (!last) return 0;
+    return Math.max(0, countWorkdays(last, todayLocal()) - 1);
+  }
+
+  function isStale(t) {
+    return t.status === 'inprog' && idleWorkdays(t) >= getStaleDays();
+  }
+
+  function updateStaleBtn() {
+    const btn = document.getElementById('staleBtn');
+    if (!btn) return;
+    const n = tasks.filter(isStale).length;
+    document.getElementById('staleCount').textContent = n;
+    btn.classList.toggle('zero', n === 0);
+  }
+
+  function staleBadgeHtml(t) {
+    return isStale(t) ? `<span class="stale-badge" title="超過 ${getStaleDays()} 個工作天沒有進度更新">停滯 ${idleWorkdays(t)} 天</span>` : '';
+  }
+
+  function groupStaleByAssignee() {
+    const groups = new Map();
+    tasks.filter(isStale).forEach(t => {
+      const names = splitAssignees(t.assignee);
+      (names.length ? names : ['未指定承辦人']).forEach(n => {
+        if (!groups.has(n)) groups.set(n, []);
+        groups.get(n).push(t);
+      });
+    });
+    return groups;
+  }
+
+  function renderStaleBody() {
+    const el = document.getElementById('staleBody');
+    if (!el) return;
+    const groups = groupStaleByAssignee();
+    if (!groups.size) {
+      el.innerHTML = `<p style="font-size:0.85rem;color:var(--muted);padding:1rem 0;">目前沒有停滯的工作。</p>`;
+      return;
+    }
+    el.innerHTML = [...groups.entries()].map(([name, list]) => `
+      <div class="stale-group">
+        <div class="stale-group-head">
+          <span class="avatar" style="background:${name === '未指定承辦人' ? '#94A3B8' : getPersonColor(name)}">${esc(name)}</span>
+          ${name === '未指定承辦人' ? '' : `<button class="btn-line-remind" data-remind="${esc(name)}">傳 LINE 提醒</button>`}
+        </div>
+        <ul>${list.map(t => `<li>${esc(t.name)}（${idleWorkdays(t)} 個工作天沒有進度，目前 ${t.progress||0}%）</li>`).join('')}</ul>
+      </div>`).join('');
+  }
+
+  function openStaleModal() {
+    document.getElementById('staleDaysInput').value = getStaleDays();
+    renderStaleBody();
+    document.getElementById('staleOverlay').classList.add('open');
+  }
+  function closeStaleModal() {
+    document.getElementById('staleOverlay').classList.remove('open');
+  }
+
+  document.getElementById('staleBody').addEventListener('click', e => {
+    const btn = e.target.closest('[data-remind]');
+    if (btn) sendLineReminder(btn.dataset.remind);
+  });
+
+  function buildReminderText(name) {
+    const list = (groupStaleByAssignee().get(name)) || [];
+    const lines = [
+      `【進度提醒】${name}`,
+      `以下工作已超過 ${getStaleDays()} 個工作天沒有更新進度：`,
+      ...list.map(t => `• ${t.name}（${idleWorkdays(t)} 個工作天，目前 ${t.progress||0}%）`),
+      '',
+      '請盡快更新進度，若有困難請告知。',
+      'https://twowei-work.wei9106.workers.dev/',
+    ];
+    return lines.join('\n');
+  }
+
+  async function sendLineReminder(name) {
+    const text = buildReminderText(name);
+    if (navigator.share) {
+      try { await navigator.share({ text }); return; }
+      catch (err) { if (err.name === 'AbortError') return; }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已複製提醒訊息，請貼到 LINE 傳送');
+    } catch (err) {
+      window.prompt('請手動複製提醒訊息：', text);
+    }
+  }
+
   // ── 分項工作說明 ──
   function getTaskSubs(t) {
     return Array.isArray(t.subtasks) ? t.subtasks.filter(x => x && x.text) : [];
@@ -2005,6 +2178,14 @@
       links: getLinksFromForm(),
       updatedAt: Date.now(),
     };
+    // 記錄「最後進度更新日」：進度、狀態、分項完成數有變動才更新
+    {
+      const prev = editId ? tasks.find(t=>t.id===editId) : null;
+      const doneCount = a => getTaskSubs({subtasks:a}).filter(x=>x.done).length;
+      const changed = !prev || prev.progress !== task.progress || prev.status !== task.status
+        || doneCount(prev.subtasks) !== doneCount(task.subtasks);
+      task.progressAt = changed ? todayLocal() : lastProgressDate(prev);
+    }
     if (editId) {
       const idx = tasks.findIndex(t=>t.id===editId);
       tasks[idx] = task;
@@ -2205,6 +2386,7 @@
       showToast('工作已標記為完成');
     }
     t.updatedAt = Date.now();
+    t.progressAt = todayLocal();
     renderTable();
     await persistTasks();
     sendProgressEmail(t); // 非同步寄信，不阻擋 UI
@@ -2419,6 +2601,7 @@
     if (!isDone) allTasks[idx].doneDate = new Date().toISOString().slice(0,10);
     else delete allTasks[idx].doneDate;
     allTasks[idx].progress = isDone ? (allTasks[idx].progress || 0) : 100;
+    allTasks[idx].progressAt = todayLocal();
     await DOC_REF.set({ tasks: allTasks });
     svTask = allTasks[idx];
     // 更新按鈕狀態
