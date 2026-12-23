@@ -596,9 +596,25 @@
   /* ── 分項工作說明 ── */
   .sub-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .sub-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
-  .sub-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--cyan); cursor: pointer; }
-  .sub-row input.form-input { font-size: 0.83rem; }
-  .sub-row.is-done input.form-input { text-decoration: line-through; color: var(--muted); }
+  .sub-row { align-items: start; }
+  .sub-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--cyan); cursor: pointer; margin-top: 10px; }
+  .sub-editor {
+    min-height: 38px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px;
+    font-size: 0.83rem; line-height: 1.6; background: white; outline: none;
+    word-break: break-word; overflow-wrap: anywhere;
+  }
+  .sub-editor:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(6,182,212,0.12); }
+  .sub-editor:empty:before { content: attr(data-placeholder); color: #94A3B8; pointer-events: none; }
+  .sub-row.is-done .sub-editor { text-decoration: line-through; opacity: 0.65; }
+  .sub-row .btn-del-link { margin-top: 6px; }
+  .rt-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: #F8FAFC; }
+  .rt-btn { min-width: 28px; height: 26px; padding: 0 7px; border: 1px solid transparent; background: none; border-radius: 6px; font-size: 0.78rem; color: var(--navy2); cursor: pointer; }
+  .rt-btn:hover { background: white; border-color: var(--border); }
+  .rt-sep { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
+  .rt-color { width: 18px; height: 18px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px var(--border); cursor: pointer; padding: 0; }
+  .rt-color:hover { transform: scale(1.15); }
+  .rt-hint { font-size: 0.7rem; color: var(--muted); margin-top: 4px; }
+  .sub-item .sub-text { min-width: 0; overflow-wrap: anywhere; }
   .sub-view { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
   .sub-item { font-size: 0.72rem; color: var(--navy3); line-height: 1.4; display: flex; gap: 5px; }
   .sub-item.done { color: var(--muted); text-decoration: line-through; }
@@ -983,6 +999,25 @@
     </div>
     <div class="form-group">
       <label class="form-label">分項工作說明</label>
+      <div class="rt-bar" id="subToolbar">
+        <button type="button" class="rt-btn" style="font-weight:700" title="粗體" onmousedown="event.preventDefault()" onclick="rtCmd('bold')">B</button>
+        <span class="rt-sep"></span>
+        <button type="button" class="rt-color" style="background:#1E293B" title="深灰（預設）" onmousedown="event.preventDefault()" onclick="rtCmd('color','#1E293B')"></button>
+        <button type="button" class="rt-color" style="background:#DC2626" title="紅" onmousedown="event.preventDefault()" onclick="rtCmd('color','#DC2626')"></button>
+        <button type="button" class="rt-color" style="background:#EA580C" title="橘" onmousedown="event.preventDefault()" onclick="rtCmd('color','#EA580C')"></button>
+        <button type="button" class="rt-color" style="background:#16A34A" title="綠" onmousedown="event.preventDefault()" onclick="rtCmd('color','#16A34A')"></button>
+        <button type="button" class="rt-color" style="background:#2563EB" title="藍" onmousedown="event.preventDefault()" onclick="rtCmd('color','#2563EB')"></button>
+        <button type="button" class="rt-color" style="background:#7C3AED" title="紫" onmousedown="event.preventDefault()" onclick="rtCmd('color','#7C3AED')"></button>
+        <button type="button" class="rt-color" style="background:#6B7280" title="灰" onmousedown="event.preventDefault()" onclick="rtCmd('color','#6B7280')"></button>
+        <span class="rt-sep"></span>
+        <button type="button" class="rt-btn" style="font-size:0.7rem" title="小字" onmousedown="event.preventDefault()" onclick="rtCmd('size','0.85em')">小</button>
+        <button type="button" class="rt-btn" title="標準字級" onmousedown="event.preventDefault()" onclick="rtCmd('size','1em')">中</button>
+        <button type="button" class="rt-btn" style="font-size:0.95rem" title="大字" onmousedown="event.preventDefault()" onclick="rtCmd('size','1.25em')">大</button>
+        <button type="button" class="rt-btn" style="font-size:1.1rem" title="特大字" onmousedown="event.preventDefault()" onclick="rtCmd('size','1.6em')">特大</button>
+        <span class="rt-sep"></span>
+        <button type="button" class="rt-btn" title="清除選取文字的格式" onmousedown="event.preventDefault()" onclick="rtCmd('clear')">清除格式</button>
+      </div>
+      <div class="rt-hint">先選取要調整的文字再按按鈕；按 Enter 換行分段</div>
       <div class="sub-list" id="fSubList"></div>
       <button type="button" class="btn-add-link" onclick="addSubRow()">＋ 新增分項</button>
     </div>
@@ -1732,7 +1767,7 @@
       return `
         <tr>
           <td>${seqNo}</td>
-          <td>${esc(t.name)}${t.desc ? `<br><span style="color:#888;font-size:0.7rem;">${esc(t.desc)}</span>` : ''}${getTaskSubs(t).map(x => `<br><span style="color:#666;font-size:0.68rem;">${x.done ? '☑' : '☐'} ${esc(x.text)}</span>`).join('')}</td>
+          <td>${esc(t.name)}${t.desc ? `<br><span style="color:#888;font-size:0.7rem;">${esc(t.desc)}</span>` : ''}${getTaskSubs(t).map(x => `<br><span style="color:#666;font-size:0.68rem;">${x.done ? '☑' : '☐'} ${subHtml(x)}</span>`).join('')}</td>
           <td>${esc(t.project||'—')}</td>
           <td>${esc(t.client||'—')}</td>
           <td>${esc(t.period||'—')}</td>
@@ -1970,8 +2005,62 @@
     const subs = getTaskSubs(t);
     if (!subs.length) return '';
     return `<div class="sub-view">` + subs.map(x =>
-      `<div class="sub-item${x.done ? ' done' : ''}"><span class="mark">${x.done ? '☑' : '☐'}</span><span>${esc(x.text)}</span></div>`
+      `<div class="sub-item${x.done ? ' done' : ''}"><span class="mark">${x.done ? '☑' : '☐'}</span><span class="sub-text">${subHtml(x)}</span></div>`
     ).join('') + `</div>`;
+  }
+
+  // 允許的格式白名單（粗體、字色、字級、分段），其餘一律濾除，避免亂碼或惡意內容
+  const RT_COLOR_OK = /^(#[0-9a-f]{3,8}|rgba?\([\d\s,.%]+\)|[a-z]+)$/i;
+  const RT_SIZE_OK  = /^(\d*\.?\d+)(em|px)$/;
+
+  function sanitizeRich(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = String(html || '');
+    const out = document.createElement('div');
+    (function walk(src, dst) {
+      src.childNodes.forEach(n => {
+        if (n.nodeType === 3) { dst.appendChild(document.createTextNode(n.nodeValue)); return; }
+        if (n.nodeType !== 1) return;
+        const tag = n.tagName.toLowerCase();
+        if (tag === 'script' || tag === 'style') return;
+        if (tag === 'br') { dst.appendChild(document.createElement('br')); return; }
+        if (['b','strong','i','em','u','div','p','span','font'].includes(tag)) {
+          const el = document.createElement(tag === 'font' ? 'span' : tag === 'strong' ? 'b' : tag === 'em' ? 'i' : tag);
+          const st = [];
+          let c = (n.style && n.style.getPropertyValue('color')) || (tag === 'font' && n.getAttribute('color')) || '';
+          c = String(c).trim();
+          if (c && RT_COLOR_OK.test(c)) st.push('color:' + c);
+          const fs = ((n.style && n.style.getPropertyValue('font-size')) || '').trim();
+          const m = RT_SIZE_OK.exec(fs);
+          if (m) { const v = parseFloat(m[1]); if ((m[2] === 'em' && v >= 0.5 && v <= 3) || (m[2] === 'px' && v >= 8 && v <= 48)) st.push('font-size:' + fs); }
+          const fw = ((n.style && n.style.getPropertyValue('font-weight')) || '').trim();
+          if (/^(bold|bolder|[5-9]00)$/.test(fw)) st.push('font-weight:700');
+          if (st.length) el.setAttribute('style', st.join(';'));
+          walk(n, el);
+          dst.appendChild(el);
+        } else {
+          walk(n, dst);
+        }
+      });
+    })(tpl.content, out);
+    return out.innerHTML;
+  }
+
+  function richToText(html) {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    // 區塊（Enter 產生的 div/p）前後都要換行
+    d.querySelectorAll('div,p').forEach(b => {
+      if (b.previousSibling && b.previousSibling.nodeName !== 'BR') b.before('\n');
+    });
+    d.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+    return d.textContent.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  // 顯示用：有格式用格式（已濾除危險內容），舊資料用純文字並保留換行
+  function subHtml(x) {
+    if (x && x.html) return sanitizeRich(x.html);
+    return esc((x && x.text) || '').replace(/\n/g, '<br>');
   }
 
   function renderSubList(subs) {
@@ -1982,8 +2071,9 @@
       row.className = 'sub-row' + (x.done ? ' is-done' : '');
       row.innerHTML = `
         <input type="checkbox" ${x.done ? 'checked' : ''} data-sub-done="${i}" title="標記此分項完成">
-        <input class="form-input" placeholder="分項工作說明（例：立面圖繪製）" value="${esc(x.text||'')}" data-sub-text="${i}">
+        <div class="sub-editor" contenteditable="true" data-sub-text="${i}" data-placeholder="分項工作說明（例：立面圖繪製）"></div>
         <button type="button" class="btn-del-link" data-del-sub="${i}" title="刪除">✕</button>`;
+      row.querySelector('.sub-editor').innerHTML = subHtml(x);
       el.appendChild(row);
     });
     el.querySelectorAll('[data-sub-done]').forEach(cb => {
@@ -1995,22 +2085,61 @@
         renderSubList(getSubsFromForm(true).filter((_, i) => i !== idx));
       });
     });
+    el.querySelectorAll('.sub-editor').forEach(ed => {
+      ed.addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'br'); } catch(e) {} });
+      // 貼上時只保留純文字，避免帶入外部網頁的樣式
+      ed.addEventListener('paste', e => {
+        e.preventDefault();
+        const t = (e.clipboardData || window.clipboardData).getData('text/plain');
+        document.execCommand('insertText', false, t);
+      });
+    });
   }
 
   function addSubRow() {
     renderSubList([...getSubsFromForm(true), { text: '', done: false }]);
-    const rows = document.querySelectorAll('#fSubList .sub-row');
-    if (rows.length) rows[rows.length - 1].querySelector('input.form-input').focus();
+    const eds = document.querySelectorAll('#fSubList .sub-editor');
+    if (eds.length) eds[eds.length - 1].focus();
   }
 
   // keepEmpty=true：編輯中保留空白列；儲存時濾掉空白
   function getSubsFromForm(keepEmpty) {
     const rows = [...document.querySelectorAll('#fSubList .sub-row')];
-    const result = rows.map(r => ({
-      text: r.querySelector('[data-sub-text]').value.trim(),
-      done: r.querySelector('[data-sub-done]').checked,
-    }));
+    const result = rows.map(r => {
+      const html = sanitizeRich(r.querySelector('[data-sub-text]').innerHTML);
+      return { text: richToText(html), html, done: r.querySelector('[data-sub-done]').checked };
+    });
     return keepEmpty ? result : result.filter(x => x.text);
+  }
+
+  // 工具列：粗體 / 字色 / 字級 / 清除格式（作用在目前選取的文字）
+  function rtCmd(cmd, val) {
+    const ae = document.activeElement;
+    if (!ae || !ae.classList || !ae.classList.contains('sub-editor')) {
+      showToast('請先點選要編輯的分項文字，並選取文字');
+      return;
+    }
+    try {
+      if (cmd === 'bold') {
+        document.execCommand('styleWithCSS', false, true);
+        document.execCommand('bold');
+      } else if (cmd === 'color') {
+        document.execCommand('styleWithCSS', false, true);
+        document.execCommand('foreColor', false, val);
+      } else if (cmd === 'size') {
+        document.execCommand('styleWithCSS', false, false);
+        document.execCommand('fontSize', false, '7');
+        ae.querySelectorAll('font[size="7"]').forEach(f => {
+          const sp = document.createElement('span');
+          sp.style.fontSize = val;
+          sp.innerHTML = f.innerHTML;
+          f.replaceWith(sp);
+        });
+      } else if (cmd === 'clear') {
+        document.execCommand('removeFormat');
+      }
+    } catch (e) {}
+    ae.focus();
   }
 
   // ── 多連結管理 ──
@@ -2544,7 +2673,7 @@
           </div>
           <div class="sv-title">${task.name || '（未命名）'}</div>
           ${task.desc ? `<div class="sv-desc">${task.desc}</div>` : ''}
-          ${(Array.isArray(task.subtasks) && task.subtasks.some(x=>x&&x.text)) ? `<div class="sv-subs" style="margin-bottom:1.2rem;display:flex;flex-direction:column;gap:6px;">${task.subtasks.filter(x=>x&&x.text).map(x=>`<div style="display:flex;gap:8px;font-size:0.85rem;color:${x.done?'var(--muted)':'var(--navy)'};${x.done?'text-decoration:line-through;':''}"><span>${x.done?'☑':'☐'}</span><span>${esc(x.text)}</span></div>`).join('')}</div>` : ''}
+          ${(Array.isArray(task.subtasks) && task.subtasks.some(x=>x&&x.text)) ? `<div class="sv-subs" style="margin-bottom:1.2rem;display:flex;flex-direction:column;gap:6px;">${task.subtasks.filter(x=>x&&x.text).map(x=>`<div style="display:flex;gap:8px;font-size:0.85rem;color:${x.done?'var(--muted)':'var(--navy)'};${x.done?'text-decoration:line-through;':''}"><span>${x.done?'☑':'☐'}</span><span style="min-width:0;overflow-wrap:anywhere;">${subHtml(x)}</span></div>`).join('')}</div>` : ''}
           <div class="sv-fields">
             ${task.project ? `<div class="sv-field"><label>工作內容</label><div class="val">${task.project}</div></div>` : ''}
             ${task.client ? `<div class="sv-field"><label>客戶</label><div class="val">${task.client}</div></div>` : ''}
