@@ -593,6 +593,18 @@
   }
   .links-popup a:hover { background: #F1F5F9; }
 
+  /* ── 分項工作說明 ── */
+  .sub-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .sub-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+  .sub-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--cyan); cursor: pointer; }
+  .sub-row input.form-input { font-size: 0.83rem; }
+  .sub-row.is-done input.form-input { text-decoration: line-through; color: var(--muted); }
+  .sub-view { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .sub-item { font-size: 0.72rem; color: var(--navy3); line-height: 1.4; display: flex; gap: 5px; }
+  .sub-item.done { color: var(--muted); text-decoration: line-through; }
+  .sub-item .mark { flex-shrink: 0; }
+  .sub-count { font-size: 0.68rem; color: var(--muted); margin-left: 4px; }
+
   /* ── TOAST ── */
   .toast {
     position: fixed;
@@ -939,6 +951,11 @@
       <label class="form-label">工作說明</label>
       <textarea class="form-textarea" id="fDesc" placeholder="詳細說明工作內容、目標或備註…"></textarea>
     </div>
+    <div class="form-group">
+      <label class="form-label">分項工作說明</label>
+      <div class="sub-list" id="fSubList"></div>
+      <button type="button" class="btn-add-link" onclick="addSubRow()">＋ 新增分項</button>
+    </div>
     <div class="form-row" style="grid-template-columns:1fr 1fr 1fr;">
       <div class="form-group">
         <label class="form-label">狀態</label>
@@ -1215,6 +1232,7 @@
             <div>
               <div class="task-name">${esc(t.name)}</div>
               <div class="task-project">${esc(t.desc||'')}</div>
+              ${renderSubsHtml(t)}
             </div>
           </div>
         </td>
@@ -1282,6 +1300,7 @@
               <div>
                 <div class="card-name">${esc(t.name)}</div>
                 ${t.desc ? `<div class="card-desc">${esc(t.desc)}</div>` : ''}
+                ${renderSubsHtml(t)}
               </div>
             </div>
           </div>
@@ -1643,7 +1662,8 @@
         (t.project||'').toLowerCase().includes(searchTerm) ||
         (t.client||'').toLowerCase().includes(searchTerm) ||
         (t.assignee||'').toLowerCase().includes(searchTerm) ||
-        (t.desc||'').toLowerCase().includes(searchTerm)
+        (t.desc||'').toLowerCase().includes(searchTerm) ||
+        getTaskSubs(t).some(x => x.text.toLowerCase().includes(searchTerm))
       );
     }
     return filtered;
@@ -1663,7 +1683,7 @@
       return `
         <tr>
           <td>${seqNo}</td>
-          <td>${esc(t.name)}${t.desc ? `<br><span style="color:#888;font-size:0.7rem;">${esc(t.desc)}</span>` : ''}</td>
+          <td>${esc(t.name)}${t.desc ? `<br><span style="color:#888;font-size:0.7rem;">${esc(t.desc)}</span>` : ''}${getTaskSubs(t).map(x => `<br><span style="color:#666;font-size:0.68rem;">${x.done ? '☑' : '☐'} ${esc(x.text)}</span>`).join('')}</td>
           <td>${esc(t.project||'—')}</td>
           <td>${esc(t.client||'—')}</td>
           <td>${esc(t.period||'—')}</td>
@@ -1764,6 +1784,58 @@
   }
 
   // ── MODAL ──
+  // ── 分項工作說明 ──
+  function getTaskSubs(t) {
+    return Array.isArray(t.subtasks) ? t.subtasks.filter(x => x && x.text) : [];
+  }
+
+  function renderSubsHtml(t) {
+    const subs = getTaskSubs(t);
+    if (!subs.length) return '';
+    return `<div class="sub-view">` + subs.map(x =>
+      `<div class="sub-item${x.done ? ' done' : ''}"><span class="mark">${x.done ? '☑' : '☐'}</span><span>${esc(x.text)}</span></div>`
+    ).join('') + `</div>`;
+  }
+
+  function renderSubList(subs) {
+    const el = document.getElementById('fSubList');
+    el.innerHTML = '';
+    (subs || []).forEach((x, i) => {
+      const row = document.createElement('div');
+      row.className = 'sub-row' + (x.done ? ' is-done' : '');
+      row.innerHTML = `
+        <input type="checkbox" ${x.done ? 'checked' : ''} data-sub-done="${i}" title="標記此分項完成">
+        <input class="form-input" placeholder="分項工作說明（例：立面圖繪製）" value="${esc(x.text||'')}" data-sub-text="${i}">
+        <button type="button" class="btn-del-link" data-del-sub="${i}" title="刪除">✕</button>`;
+      el.appendChild(row);
+    });
+    el.querySelectorAll('[data-sub-done]').forEach(cb => {
+      cb.addEventListener('change', () => cb.closest('.sub-row').classList.toggle('is-done', cb.checked));
+    });
+    el.querySelectorAll('[data-del-sub]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.delSub);
+        renderSubList(getSubsFromForm(true).filter((_, i) => i !== idx));
+      });
+    });
+  }
+
+  function addSubRow() {
+    renderSubList([...getSubsFromForm(true), { text: '', done: false }]);
+    const rows = document.querySelectorAll('#fSubList .sub-row');
+    if (rows.length) rows[rows.length - 1].querySelector('input.form-input').focus();
+  }
+
+  // keepEmpty=true：編輯中保留空白列；儲存時濾掉空白
+  function getSubsFromForm(keepEmpty) {
+    const rows = [...document.querySelectorAll('#fSubList .sub-row')];
+    const result = rows.map(r => ({
+      text: r.querySelector('[data-sub-text]').value.trim(),
+      done: r.querySelector('[data-sub-done]').checked,
+    }));
+    return keepEmpty ? result : result.filter(x => x.text);
+  }
+
   // ── 多連結管理 ──
   function renderLinksList(links) {
     const el = document.getElementById('fLinksList');
@@ -1863,6 +1935,7 @@
     document.getElementById('fClient').value = '';
     document.getElementById('fPeriod').value = currentMonth();
     document.getElementById('fDesc').value = '';
+    renderSubList([]);
     document.getElementById('fStatus').value = 'pending';
     document.getElementById('fStartDate').value = '';
     document.getElementById('fDue').value = '';
@@ -1884,6 +1957,7 @@
     document.getElementById('fClient').value = t.client||'';
     document.getElementById('fPeriod').value = t.period||'';
     document.getElementById('fDesc').value = t.desc||'';
+    renderSubList(getTaskSubs(t));
     document.getElementById('fStatus').value = t.status;
     document.getElementById('fStartDate').value = t.startDate||'';
     document.getElementById('fDue').value = t.due||'';
@@ -1922,6 +1996,7 @@
       client: document.getElementById('fClient').value.trim(),
       period: document.getElementById('fPeriod').value,
       desc: document.getElementById('fDesc').value.trim(),
+      subtasks: getSubsFromForm(false),
       status: document.getElementById('fStatus').value,
       startDate: document.getElementById('fStartDate').value,
       due: document.getElementById('fDue').value,
@@ -2044,6 +2119,7 @@
     const lines = [
       `📋 ${t.name}`,
       t.desc ? t.desc : null,
+      ...getTaskSubs(t).map(x => `${x.done ? '☑' : '☐'} ${x.text}`),
       '─────────',
       t.project ? `工作內容：${t.project}` : null,
       t.client  ? `客戶：${t.client}` : null,
@@ -2282,6 +2358,7 @@
           </div>
           <div class="sv-title">${task.name || '（未命名）'}</div>
           ${task.desc ? `<div class="sv-desc">${task.desc}</div>` : ''}
+          ${(Array.isArray(task.subtasks) && task.subtasks.some(x=>x&&x.text)) ? `<div class="sv-subs" style="margin-bottom:1.2rem;display:flex;flex-direction:column;gap:6px;">${task.subtasks.filter(x=>x&&x.text).map(x=>`<div style="display:flex;gap:8px;font-size:0.85rem;color:${x.done?'var(--muted)':'var(--navy)'};${x.done?'text-decoration:line-through;':''}"><span>${x.done?'☑':'☐'}</span><span>${esc(x.text)}</span></div>`).join('')}</div>` : ''}
           <div class="sv-fields">
             ${task.project ? `<div class="sv-field"><label>工作內容</label><div class="val">${task.project}</div></div>` : ''}
             ${task.client ? `<div class="sv-field"><label>客戶</label><div class="val">${task.client}</div></div>` : ''}
