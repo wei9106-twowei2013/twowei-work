@@ -1537,7 +1537,9 @@
 
   function formatDate(s) {
     const d = new Date(s + 'T00:00:00');
-    return d.toLocaleDateString('zh-TW', {month:'numeric',day:'numeric'});
+    if (isNaN(d)) return s;
+    // 例：2026-12-24 → 26/12/24
+    return `${String(d.getFullYear()).slice(-2)}/${d.getMonth()+1}/${d.getDate()}`;
   }
 
   // Calculate days between start and end (or today if not done).
