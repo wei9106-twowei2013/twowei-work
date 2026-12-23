@@ -995,29 +995,12 @@
     </div>
     <div class="form-group">
       <label class="form-label">工作說明</label>
-      <textarea class="form-textarea" id="fDesc" placeholder="詳細說明工作內容、目標或備註…"></textarea>
+      <div class="rt-bar-slot"></div>
+      <div class="sub-editor rt-editor" id="fDescEditor" contenteditable="true" data-placeholder="詳細說明工作內容、目標或備註…" style="min-height:84px;margin-top:6px;"></div>
     </div>
     <div class="form-group">
       <label class="form-label">分項工作說明</label>
-      <div class="rt-bar" id="subToolbar">
-        <button type="button" class="rt-btn" style="font-weight:700" title="粗體" onmousedown="event.preventDefault()" onclick="rtCmd('bold')">B</button>
-        <span class="rt-sep"></span>
-        <button type="button" class="rt-color" style="background:#1E293B" title="深灰（預設）" onmousedown="event.preventDefault()" onclick="rtCmd('color','#1E293B')"></button>
-        <button type="button" class="rt-color" style="background:#DC2626" title="紅" onmousedown="event.preventDefault()" onclick="rtCmd('color','#DC2626')"></button>
-        <button type="button" class="rt-color" style="background:#EA580C" title="橘" onmousedown="event.preventDefault()" onclick="rtCmd('color','#EA580C')"></button>
-        <button type="button" class="rt-color" style="background:#16A34A" title="綠" onmousedown="event.preventDefault()" onclick="rtCmd('color','#16A34A')"></button>
-        <button type="button" class="rt-color" style="background:#2563EB" title="藍" onmousedown="event.preventDefault()" onclick="rtCmd('color','#2563EB')"></button>
-        <button type="button" class="rt-color" style="background:#7C3AED" title="紫" onmousedown="event.preventDefault()" onclick="rtCmd('color','#7C3AED')"></button>
-        <button type="button" class="rt-color" style="background:#6B7280" title="灰" onmousedown="event.preventDefault()" onclick="rtCmd('color','#6B7280')"></button>
-        <span class="rt-sep"></span>
-        <button type="button" class="rt-btn" style="font-size:0.7rem" title="小字" onmousedown="event.preventDefault()" onclick="rtCmd('size','0.85em')">小</button>
-        <button type="button" class="rt-btn" title="標準字級" onmousedown="event.preventDefault()" onclick="rtCmd('size','1em')">中</button>
-        <button type="button" class="rt-btn" style="font-size:0.95rem" title="大字" onmousedown="event.preventDefault()" onclick="rtCmd('size','1.25em')">大</button>
-        <button type="button" class="rt-btn" style="font-size:1.1rem" title="特大字" onmousedown="event.preventDefault()" onclick="rtCmd('size','1.6em')">特大</button>
-        <span class="rt-sep"></span>
-        <button type="button" class="rt-btn" title="清除選取文字的格式" onmousedown="event.preventDefault()" onclick="rtCmd('clear')">清除格式</button>
-      </div>
-      <div class="rt-hint">先選取要調整的文字再按按鈕；按 Enter 換行分段</div>
+      <div class="rt-bar-slot"></div>
       <div class="sub-list" id="fSubList"></div>
       <button type="button" class="btn-add-link" onclick="addSubRow()">＋ 新增分項</button>
     </div>
@@ -1312,7 +1295,7 @@
             <span class="seq-no">${seqNo}</span>
             <div>
               <div class="task-name">${esc(t.name)}${staleBadgeHtml(t)}</div>
-              <div class="task-project">${esc(t.desc||'')}</div>
+              <div class="task-project">${descRich(t)}</div>
               ${renderSubsHtml(t)}
             </div>
           </div>
@@ -1380,7 +1363,7 @@
               <span class="seq-no">${seqNo}</span>
               <div>
                 <div class="card-name">${esc(t.name)}${staleBadgeHtml(t)}</div>
-                ${t.desc ? `<div class="card-desc">${esc(t.desc)}</div>` : ''}
+                ${t.desc ? `<div class="card-desc">${descRich(t)}</div>` : ''}
                 ${renderSubsHtml(t)}
               </div>
             </div>
@@ -1780,7 +1763,7 @@
       return `
         <tr>
           <td>${seqNo}</td>
-          <td>${esc(t.name)}${t.desc ? `<br><span style="color:#888;font-size:0.7rem;">${esc(t.desc)}</span>` : ''}${getTaskSubs(t).map(x => `<br><span style="color:#666;font-size:0.68rem;">${x.done ? '☑' : '☐'} ${subHtml(x)}</span>`).join('')}</td>
+          <td>${esc(t.name)}${t.desc ? `<br><span style="color:#888;font-size:0.7rem;">${descRich(t)}</span>` : ''}${getTaskSubs(t).map(x => `<br><span style="color:#666;font-size:0.68rem;">${x.done ? '☑' : '☐'} ${subHtml(x)}</span>`).join('')}</td>
           <td>${esc(t.project||'—')}</td>
           <td>${esc(t.client||'—')}</td>
           <td>${esc(t.period||'—')}</td>
@@ -2076,6 +2059,48 @@
     return esc((x && x.text) || '').replace(/\n/g, '<br>');
   }
 
+  function rtBarHtml() {
+    const colors = [['#1E293B','深灰（預設）'],['#DC2626','紅'],['#EA580C','橘'],['#16A34A','綠'],['#2563EB','藍'],['#7C3AED','紫'],['#6B7280','灰']];
+    const sizes = [['小','0.85em','0.7rem'],['中','1em','0.78rem'],['大','1.25em','0.95rem'],['特大','1.6em','1.1rem']];
+    const md = 'onmousedown="event.preventDefault()"';
+    return `<div class="rt-bar">
+      <button type="button" class="rt-btn" style="font-weight:700" title="粗體" ${md} onclick="rtCmd('bold')">B</button>
+      <span class="rt-sep"></span>
+      ${colors.map(c => `<button type="button" class="rt-color" style="background:${c[0]}" title="${c[1]}" ${md} onclick="rtCmd('color','${c[0]}')"></button>`).join('')}
+      <span class="rt-sep"></span>
+      ${sizes.map(z => `<button type="button" class="rt-btn" style="font-size:${z[2]}" title="${z[0]}字" ${md} onclick="rtCmd('size','${z[1]}')">${z[0]}</button>`).join('')}
+      <span class="rt-sep"></span>
+      <button type="button" class="rt-btn" title="清除選取文字的格式" ${md} onclick="rtCmd('clear')">清除格式</button>
+    </div>
+    <div class="rt-hint">先選取要調整的文字再按按鈕；按 Enter 換行分段</div>`;
+  }
+  document.querySelectorAll('.rt-bar-slot').forEach(el => { el.innerHTML = rtBarHtml(); });
+
+  function bindRtEditor(ed) {
+    ed.addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'br'); } catch(e) {} });
+    // 貼上時只保留純文字，避免帶入外部網頁的樣式
+    ed.addEventListener('paste', e => {
+      e.preventDefault();
+      const t = (e.clipboardData || window.clipboardData).getData('text/plain');
+      document.execCommand('insertText', false, t);
+    });
+  }
+  bindRtEditor(document.getElementById('fDescEditor'));
+
+  // 工作說明：有格式用格式（已濾除危險內容），舊資料用純文字並保留換行
+  function descRich(t) {
+    if (t && t.descHtml) return sanitizeRich(t.descHtml);
+    return esc((t && t.desc) || '').replace(/\n/g, '<br>');
+  }
+
+  function descHtmlFromForm() {
+    const html = sanitizeRich(document.getElementById('fDescEditor').innerHTML);
+    return richToText(html) ? html : '';
+  }
+  function descTextFromForm() {
+    return richToText(sanitizeRich(document.getElementById('fDescEditor').innerHTML));
+  }
+
   function renderSubList(subs) {
     const el = document.getElementById('fSubList');
     el.innerHTML = '';
@@ -2098,15 +2123,7 @@
         renderSubList(getSubsFromForm(true).filter((_, i) => i !== idx));
       });
     });
-    el.querySelectorAll('.sub-editor').forEach(ed => {
-      ed.addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'br'); } catch(e) {} });
-      // 貼上時只保留純文字，避免帶入外部網頁的樣式
-      ed.addEventListener('paste', e => {
-        e.preventDefault();
-        const t = (e.clipboardData || window.clipboardData).getData('text/plain');
-        document.execCommand('insertText', false, t);
-      });
-    });
+    el.querySelectorAll('.sub-editor').forEach(bindRtEditor);
   }
 
   function addSubRow() {
@@ -2128,7 +2145,7 @@
   // 工具列：粗體 / 字色 / 字級 / 清除格式（作用在目前選取的文字）
   function rtCmd(cmd, val) {
     const ae = document.activeElement;
-    if (!ae || !ae.classList || !ae.classList.contains('sub-editor')) {
+    if (!ae || !ae.classList || !ae.classList.contains('rt-editor') && !ae.classList.contains('sub-editor')) {
       showToast('請先點選要編輯的分項文字，並選取文字');
       return;
     }
@@ -2253,7 +2270,7 @@
     document.getElementById('fProject').value = '';
     document.getElementById('fClient').value = '';
     document.getElementById('fPeriod').value = currentMonth();
-    document.getElementById('fDesc').value = '';
+    document.getElementById('fDescEditor').innerHTML = '';
     renderSubList([]);
     document.getElementById('fStatus').value = 'pending';
     document.getElementById('fStartDate').value = '';
@@ -2275,7 +2292,7 @@
     document.getElementById('fProject').value = t.project||'';
     document.getElementById('fClient').value = t.client||'';
     document.getElementById('fPeriod').value = t.period||'';
-    document.getElementById('fDesc').value = t.desc||'';
+    document.getElementById('fDescEditor').innerHTML = descRich(t);
     renderSubList(getTaskSubs(t));
     document.getElementById('fStatus').value = t.status;
     document.getElementById('fStartDate').value = t.startDate||'';
@@ -2314,7 +2331,8 @@
       project: document.getElementById('fProject').value.trim(),
       client: document.getElementById('fClient').value.trim(),
       period: document.getElementById('fPeriod').value,
-      desc: document.getElementById('fDesc').value.trim(),
+      desc: descTextFromForm(),
+      descHtml: descHtmlFromForm(),
       subtasks: getSubsFromForm(false),
       status: document.getElementById('fStatus').value,
       startDate: document.getElementById('fStartDate').value,
@@ -2685,7 +2703,7 @@
             ${dayLabel ? `<span class="sv-daybadge" style="color:${dayColor}">${dayLabel}</span>` : ''}
           </div>
           <div class="sv-title">${task.name || '（未命名）'}</div>
-          ${task.desc ? `<div class="sv-desc">${task.desc}</div>` : ''}
+          ${task.desc ? `<div class="sv-desc">${descRich(task)}</div>` : ''}
           ${(Array.isArray(task.subtasks) && task.subtasks.some(x=>x&&x.text)) ? `<div class="sv-subs" style="margin-bottom:1.2rem;display:flex;flex-direction:column;gap:6px;">${task.subtasks.filter(x=>x&&x.text).map(x=>`<div style="display:flex;gap:8px;font-size:0.85rem;color:${x.done?'var(--muted)':'var(--navy)'};${x.done?'text-decoration:line-through;':''}"><span>${x.done?'☑':'☐'}</span><span style="min-width:0;overflow-wrap:anywhere;">${subHtml(x)}</span></div>`).join('')}</div>` : ''}
           <div class="sv-fields">
             ${task.project ? `<div class="sv-field"><label>工作內容</label><div class="val">${task.project}</div></div>` : ''}
