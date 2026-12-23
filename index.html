@@ -1865,8 +1865,10 @@
 
   // 距離上次進度更新已過幾個工作天（不含假日；當天更新 = 0）
   function idleWorkdays(t) {
-    const last = lastProgressDate(t);
+    let last = lastProgressDate(t);
     if (!last) return 0;
+    // 開始日期較晚（延後開始）時，從開始日期起算
+    if (t.startDate && t.startDate > last) last = t.startDate;
     return Math.max(0, countWorkdays(last, todayLocal()) - 1);
   }
 
