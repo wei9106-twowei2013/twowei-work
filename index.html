@@ -1591,16 +1591,28 @@
       const r = await fetch(`https://cdn.jsdelivr.net/gh/imsyuan/taiwan-holidays/data/${year}/holidays.json`);
       if (!r.ok) throw new Error('fetch fail');
       const list = await r.json();
-      const set = new Set();
+      // 注意：holidays.json 只列「國定假日」，不含一般週六日，週六日由 countWorkdays 另外排除
+      const toKey = v => { const x = String(v).replace(/\D/g,'').slice(0,8); return x.length === 8 ? `${x.slice(0,4)}-${x.slice(4,6)}-${x.slice(6,8)}` : null; };
+      const off = new Set();
       for (const d of list) {
-        if (d.isHoliday) {
-          // date 格式：YYYYMMDD → 轉成 YYYY-MM-DD
-          const s = String(d.date);
-          set.add(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`);
-        }
+        if (d.isHoliday) { const k = toKey(d.date); if (k) off.add(k); }
       }
-      holidayCache[year] = set;
-      return set;
+      // 補班日（落在週六日但要上班）；取不到就略過
+      const work = new Set();
+      try {
+        const r2 = await fetch(`https://cdn.jsdelivr.net/gh/imsyuan/taiwan-holidays/data/${year}/makeup-workdays.json`);
+        if (r2.ok) {
+          const l2 = await r2.json();
+          if (Array.isArray(l2)) for (const d of l2) {
+            if (d && typeof d === 'object' && d.isHoliday === true) continue;
+            const k = toKey(d && typeof d === 'object' ? d.date : d);
+            if (k) work.add(k);
+          }
+        }
+      } catch(e2) {}
+      const info = { off, work };
+      holidayCache[year] = info;
+      return info;
     } catch(e) {
       holidayCache[year] = null; // 失敗則退回日曆天
       return null;
@@ -1636,13 +1648,14 @@
       const mm   = String(cur.getMonth()+1).padStart(2,'0');
       const dd   = String(cur.getDate()).padStart(2,'0');
       const dateStr = `${yyyy}-${mm}-${dd}`;
-      const holidays = holidayCache[yyyy];
-      if (holidays) {
-        if (!holidays.has(dateStr)) count++; // 非假日才計入
-      } else {
-        // 假日資料未載入，退回：只扣週六日
-        const dow = cur.getDay();
-        if (dow !== 0 && dow !== 6) count++;
+      const info = holidayCache[yyyy];
+      const dow = cur.getDay();
+      const weekend = (dow === 0 || dow === 6);
+      if (info) {
+        if (info.work.has(dateStr)) count++;                     // 補班日：要上班
+        else if (!weekend && !info.off.has(dateStr)) count++;   // 平日且非國定假日
+      } else if (!weekend) {
+        count++;                                                 // 假日資料未載入：只扣週六日
       }
       cur.setDate(cur.getDate() + 1);
     }
