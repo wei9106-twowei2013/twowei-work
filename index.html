@@ -641,8 +641,8 @@
   }
   .stale-under {
     display: block; margin-top: 5px; width: fit-content;
-    padding: 2px 9px; border-radius: 999px; border: 1px solid #F59E0B;
-    background: #FEF3C7; color: #92400E; font-size: 0.72rem; font-weight: 700; white-space: nowrap;
+    padding: 2px 9px; border-radius: 999px;
+    background: #FDE68A; color: #92400E; font-size: 0.72rem; font-weight: 700; white-space: nowrap; cursor: pointer;
   }
   .stale-setting { display: flex; align-items: center; gap: 8px; font-size: 0.83rem; color: var(--navy3); margin-bottom: 1rem; }
   .stale-setting input { width: 64px; text-align: center; }
@@ -1954,7 +1954,7 @@
 
   // 狀態色塊下方的停滯天數（比名稱旁的標籤更醒目）
   function staleUnderHtml(t) {
-    return isStale(t) ? `<span class="stale-under" title="超過 ${getStaleDays()} 個工作天沒有進度更新">停滯 ${idleWorkdays(t)} 天</span>` : '';
+    return isStale(t) ? `<span class="stale-under" onclick="openStaleModal()" title="超過 ${getStaleDays()} 個工作天沒有進度更新（點擊開啟停滯提醒與天數設定）">停滯 ${idleWorkdays(t)} 天</span>` : '';
   }
 
   function groupStaleByAssignee() {
