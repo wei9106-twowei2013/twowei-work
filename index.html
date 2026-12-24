@@ -1888,14 +1888,32 @@
 
   // 從雲端資料套用共用設定；回傳是否有變動
   function applySharedSettings(data) {
+    let changed = false;
+    // 停滯天數
     const v = data && parseInt(data.staleDays);
     const next = v >= 1 ? v : null;
-    if (next === staleDaysShared) return false;
-    staleDaysShared = next;
-    const inp = document.getElementById('staleDaysInput');
-    if (inp && document.activeElement !== inp) inp.value = getStaleDays();
-    renderStaleBody();
-    return true;
+    if (next !== staleDaysShared) {
+      staleDaysShared = next;
+      const inp = document.getElementById('staleDaysInput');
+      if (inp && document.activeElement !== inp) inp.value = getStaleDays();
+      renderStaleBody();
+      changed = true;
+    }
+    // 頭像顏色
+    if (data && data.personColors && typeof data.personColors === 'object') {
+      const cloud = cleanColors(data.personColors);
+      if (colorsSig(cloud) !== colorsSig(personColors)) {
+        personColors = cloud;
+        try { localStorage.setItem('twowei_personColors', JSON.stringify(personColors)); } catch(e) {}
+        renderColorSwatches();
+        changed = true;
+      }
+    } else if (data && !personColorsMigrated && !isShareViewMode() && Object.keys(personColors).length) {
+      // 雲端還沒有顏色資料：把這個瀏覽器原本選的顏色上傳一次（只做一次）
+      personColorsMigrated = true;
+      DOC_REF.update({ personColors: personColors }).catch(() => { personColorsMigrated = false; });
+    }
+    return changed;
   }
 
   async function setStaleDays(v) {
@@ -2283,14 +2301,32 @@
     return result;
   }
 
-  // 每個人名的固定顏色，存在 localStorage，全部工作共用
+  // 每個人名的固定顏色：存在 Firestore（與工作資料同一份文件的 personColors 欄位），
+  // 所有人、所有裝置共用；localStorage 只當快取（載入前先顯示、並供第一次搬移到雲端用）
   let personColors = {};
   try {
-    personColors = JSON.parse(localStorage.getItem('twowei_personColors') || '{}');
+    personColors = JSON.parse(localStorage.getItem('twowei_personColors') || '{}') || {};
   } catch(e) { personColors = {}; }
+  let personColorsMigrated = false;
+
+  function cleanColors(o) {
+    const r = {};
+    if (o && typeof o === 'object') {
+      for (const [k, v] of Object.entries(o)) {
+        if (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)) r[k] = v;
+      }
+    }
+    return r;
+  }
+  function colorsSig(o) { return JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]])); }
 
   function savePersonColors() {
     try { localStorage.setItem('twowei_personColors', JSON.stringify(personColors)); } catch(e) {}
+    // update() 會整個取代 personColors 欄位，所以「改回自動」刪掉的人名也會從雲端移除
+    DOC_REF.update({ personColors: personColors }).catch(err => {
+      console.warn('頭像顏色儲存失敗', err);
+      showToast('⚠ 顏色儲存失敗，請檢查網路後再試');
+    });
   }
 
   function getPersonColor(name) {
@@ -2703,8 +2739,7 @@
     const pct = pct0;
     const assignees = task.assignee ? task.assignee.split(/[、,，/\s]+/).map(s=>s.trim()).filter(Boolean) : [];
     const colorPalette = ['#E53E3E','#DD6B20','#D69E2E','#38A169','#00B5D8','#3182CE','#6B46C1','#D53F8C','#2D3748','#319795'];
-    let _svPersonColors = {};
-    try { _svPersonColors = JSON.parse(localStorage.getItem('twowei_personColors') || '{}'); } catch(e) {}
+    const _svPersonColors = personColors; // 已由 applySharedSettings 從雲端載入
     function getAssigneeColor(name) {
       if (_svPersonColors[name]) return _svPersonColors[name];
       let hash = 0; for (let i=0;i<name.length;i++) hash = name.charCodeAt(i)+((hash<<5)-hash);
@@ -2858,6 +2893,7 @@
     (async () => {
       try {
         const snap = await DOC_REF.get();
+        if (snap.exists) applySharedSettings(snap.data());
         const id = getShareViewId();
         const allTasks = snap.exists ? (snap.data().tasks || []) : [];
         const task = allTasks.find(x => x.id === id);
