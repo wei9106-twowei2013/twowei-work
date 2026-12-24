@@ -1054,7 +1054,7 @@
     <div class="stale-setting">
       進行中的工作超過
       <input class="form-input" id="staleDaysInput" type="number" min="1" max="60" onchange="setStaleDays(this.value)">
-      個工作天沒有進度更新，視為停滯
+      個工作天沒有進度更新，視為停滯（所有人共用此設定）
     </div>
     <div id="staleBody"></div>
     <div class="modal-footer">
@@ -1136,8 +1136,9 @@
         await persistTasks();
         return;
       }
+      const settingsChanged = applySharedSettings(snap.data());
       const json = JSON.stringify(snap.data().tasks);
-      if (isPoll && json === lastSavedJSON) { failCount = 0; setSyncStatus('synced'); return; }
+      if (isPoll && json === lastSavedJSON) { if (settingsChanged) renderTable(); failCount = 0; setSyncStatus('synced'); return; }
       tasks = snap.data().tasks;
       lastSavedJSON = json;
       nextId = tasks.reduce((m,t)=>Math.max(m,t.id),0)+1;
@@ -1173,7 +1174,7 @@
     const json = JSON.stringify(tasks);
     lastSavedJSON = json;
     try {
-      await DOC_REF.set({ tasks: tasks });
+      await DOC_REF.set({ tasks: tasks }, { merge: true });
       failCount = 0;
       setSyncStatus('synced');
       isSyncing = false;
@@ -1194,10 +1195,11 @@
   // 即時監聽 Firestore 變更，有人儲存時所有人自動更新
   function startRealtimeSync() {
     DOC_REF.onSnapshot(snap => {
-      if (isSyncing) return; // 自己正在寫入時忽略
       if (!snap.exists) return;
+      const settingsChanged = applySharedSettings(snap.data());
+      if (isSyncing) { if (settingsChanged) renderTable(); return; } // 自己正在寫入時，不重讀工作資料
       const json = JSON.stringify(snap.data().tasks);
-      if (json === lastSavedJSON) return;
+      if (json === lastSavedJSON) { if (settingsChanged) renderTable(); return; }
       tasks = snap.data().tasks;
       lastSavedJSON = json;
       nextId = tasks.reduce((m,t)=>Math.max(m,t.id),0)+1;
@@ -1865,25 +1867,45 @@
 
   // ── MODAL ──
   // ── 停滯提醒（超過指定工作天沒有進度 → 傳 LINE 提醒承辦人） ──
-  const STALE_KEY = 'twowei_staleDays';
 
   function todayLocal() {
     const n = new Date();
     return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
   }
 
+  // 停滯天數：存在 Firestore（與工作資料同一份文件的 staleDays 欄位），所有人共用；未設定時預設 3 天
+  let staleDaysShared = null;
+
   function getStaleDays() {
-    let n = 7;
-    try { n = parseInt(localStorage.getItem(STALE_KEY)) || 7; } catch(e) {}
-    return Math.min(60, Math.max(1, n));
+    const n = parseInt(staleDaysShared);
+    return n >= 1 ? Math.min(60, n) : 3;
   }
 
-  function setStaleDays(v) {
-    const n = Math.min(60, Math.max(1, parseInt(v) || 7));
-    try { localStorage.setItem(STALE_KEY, String(n)); } catch(e) {}
+  // 從雲端資料套用共用設定；回傳是否有變動
+  function applySharedSettings(data) {
+    const v = data && parseInt(data.staleDays);
+    const next = v >= 1 ? v : null;
+    if (next === staleDaysShared) return false;
+    staleDaysShared = next;
+    const inp = document.getElementById('staleDaysInput');
+    if (inp && document.activeElement !== inp) inp.value = getStaleDays();
+    renderStaleBody();
+    return true;
+  }
+
+  async function setStaleDays(v) {
+    const n = Math.min(60, Math.max(1, parseInt(v) || 3));
+    staleDaysShared = n;
     document.getElementById('staleDaysInput').value = n;
     renderTable();
     renderStaleBody();
+    try {
+      await DOC_REF.set({ staleDays: n }, { merge: true });
+      showToast(`已設定為 ${n} 個工作天，所有人同步使用`);
+    } catch (err) {
+      console.warn('停滯天數儲存失敗', err);
+      showToast('⚠ 設定儲存失敗，請檢查網路後再試');
+    }
   }
 
   // 最後一次進度更新日：progressAt → updatedAt → startDate
@@ -2766,7 +2788,7 @@
     else delete allTasks[idx].doneDate;
     allTasks[idx].progress = isDone ? (allTasks[idx].progress || 0) : 100;
     allTasks[idx].progressAt = todayLocal();
-    await DOC_REF.set({ tasks: allTasks });
+    await DOC_REF.set({ tasks: allTasks }, { merge: true });
     svTask = allTasks[idx];
     // 更新按鈕狀態
     const btn = document.getElementById('svCompleteBtn');
