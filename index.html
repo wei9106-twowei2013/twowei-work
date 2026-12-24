@@ -1977,7 +1977,14 @@
       el.innerHTML = `<p style="font-size:0.85rem;color:var(--muted);padding:1rem 0;">目前沒有停滯的工作。</p>`;
       return;
     }
-    el.innerHTML = [...groups.entries()].map(([name, list]) => `
+    const total = tasks.filter(isStale).length;
+    const summary = `<div class="stale-group" style="background:#F0FDF4;border-color:#BBF7D0;">
+        <div class="stale-group-head" style="margin-bottom:0;">
+          <span style="font-size:0.82rem;color:var(--navy2);font-weight:600;">共 ${total} 項工作停滯，可一次整理成一則訊息傳到員工群組</span>
+          <button class="btn-line-remind" data-remind-all="1">傳彙整到群組</button>
+        </div>
+      </div>`;
+    el.innerHTML = summary + [...groups.entries()].map(([name, list]) => `
       <div class="stale-group">
         <div class="stale-group-head">
           <span class="avatar" style="background:${name === '未指定承辦人' ? '#94A3B8' : getPersonColor(name)}">${esc(name)}</span>
@@ -1997,6 +2004,8 @@
   }
 
   document.getElementById('staleBody').addEventListener('click', e => {
+    const all = e.target.closest('[data-remind-all]');
+    if (all) { sendGroupReminder(); return; }
     const btn = e.target.closest('[data-remind]');
     if (btn) sendLineReminder(btn.dataset.remind);
   });
@@ -2014,8 +2023,35 @@
     return lines.join('\n');
   }
 
+  // 彙整訊息：每項停滯工作一行，列出停滯天數與全部承辦人，最久沒進度的排最前面
+  function buildGroupReminderText() {
+    const list = tasks.filter(isStale).sort((a, b) => idleWorkdays(b) - idleWorkdays(a));
+    const lines = [
+      '【進度提醒】',
+      `以下 ${list.length} 項工作已超過 ${getStaleDays()} 個工作天沒有更新進度：`,
+      '',
+      ...list.map(t => {
+        const names = splitAssignees(t.assignee);
+        return `• ${t.name}（停滯 ${idleWorkdays(t)} 天，目前 ${t.progress||0}%）承辦：${names.length ? names.join('、') : '未指定'}`;
+      }),
+      '',
+      '請承辦人盡快更新進度，若有困難請告知。',
+      'https://twowei-work.wei9106.workers.dev/',
+    ];
+    return lines.join('\n');
+  }
+
+  async function sendGroupReminder() {
+    if (!tasks.some(isStale)) { showToast('目前沒有停滯的工作'); return; }
+    await shareReminderText(buildGroupReminderText());
+  }
+
   async function sendLineReminder(name) {
-    const text = buildReminderText(name);
+    await shareReminderText(buildReminderText(name));
+  }
+
+  // 手機：開啟分享選單（選 LINE）；電腦：複製到剪貼簿，再貼到 LINE
+  async function shareReminderText(text) {
     if (navigator.share) {
       try { await navigator.share({ text }); return; }
       catch (err) { if (err.name === 'AbortError') return; }
