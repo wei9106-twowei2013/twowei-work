@@ -1908,9 +1908,13 @@
     }
   }
 
-  // 最後一次進度更新日：progressAt → updatedAt → startDate
+  // 最後一次進度更新日。
+  // 有明確記錄（lastProgressAt：進度／狀態／分項勾選有變動時才寫入）就用記錄；
+  // 沒有記錄時：0% 代表從未有進度 → 從開始日期起算；其餘用最後儲存日期。
+  // （舊版曾寫入 progressAt，內容可能只是儲存日期，已不再採用）
   function lastProgressDate(t) {
-    if (t.progressAt) return t.progressAt;
+    if (t.lastProgressAt) return t.lastProgressAt;
+    if (!(Number(t.progress) > 0) && t.startDate) return t.startDate;
     if (t.updatedAt) {
       const d = new Date(t.updatedAt);
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -2370,7 +2374,9 @@
       const doneCount = a => getTaskSubs({subtasks:a}).filter(x=>x.done).length;
       const changed = !prev || prev.progress !== task.progress || prev.status !== task.status
         || doneCount(prev.subtasks) !== doneCount(task.subtasks);
-      task.progressAt = changed ? todayLocal() : lastProgressDate(prev);
+      // 沒變動就沿用原記錄；沒有記錄就不寫（Firestore 不接受 undefined）
+      const keep = changed ? todayLocal() : (prev && prev.lastProgressAt);
+      if (keep) task.lastProgressAt = keep;
     }
     if (editId) {
       const idx = tasks.findIndex(t=>t.id===editId);
@@ -2572,7 +2578,7 @@
       showToast('工作已標記為完成');
     }
     t.updatedAt = Date.now();
-    t.progressAt = todayLocal();
+    t.lastProgressAt = todayLocal();
     renderTable();
     await persistTasks();
     sendProgressEmail(t); // 非同步寄信，不阻擋 UI
@@ -2787,7 +2793,7 @@
     if (!isDone) allTasks[idx].doneDate = new Date().toISOString().slice(0,10);
     else delete allTasks[idx].doneDate;
     allTasks[idx].progress = isDone ? (allTasks[idx].progress || 0) : 100;
-    allTasks[idx].progressAt = todayLocal();
+    allTasks[idx].lastProgressAt = todayLocal();
     await DOC_REF.set({ tasks: allTasks }, { merge: true });
     svTask = allTasks[idx];
     // 更新按鈕狀態
